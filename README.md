@@ -52,11 +52,25 @@ Claude や ChatGPT などの LLM で画像・動画の特徴量分析を行う�
 
 ## インストール
 
+GitHub から直接インストールできます (誰でも利用可能・MIT ライセンス)。
+
 ```bash
-pip install -r requirements.txt
-# mp4 / avi / mov などの動画を扱う場合は追加で:
-pip install opencv-python-headless
+# リポジトリから直接インストール (parabola コマンドが使えるようになる)
+pip install "git+https://github.com/Kiyokazu-Tanaka/packbits_compressor.git"
+
+# 動画 (mp4 / avi / mov 等) も扱う場合
+pip install "parabola-compressor[video] @ git+https://github.com/Kiyokazu-Tanaka/packbits_compressor.git"
 ```
+
+ソースを clone して使う場合:
+
+```bash
+git clone https://github.com/Kiyokazu-Tanaka/packbits_compressor.git
+cd packbits_compressor
+pip install .            # または: pip install -r requirements.txt
+```
+
+インストール後は `parabola` コマンド、または `python -m parabola` で実行できます。
 
 ## 使い方 (CLI)
 
@@ -137,3 +151,14 @@ JSON テキストのコンテナです。LLM への添付・貼り付けがそ�
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+## 使い方スライド
+
+使い方を解説したスライド (PowerPoint) を同梱しています。誰でもダウンロードできます。
+
+- [docs/Parabola_Compressor_Usage_Guide.pptx](docs/Parabola_Compressor_Usage_Guide.pptx)
+  （リンク先の **Download** ボタン、または「View raw」から取得できます）
+
+## ライセンス
+
+MIT License — 誰でも自由に利用・改変・再配布できます。詳細は [LICENSE](LICENSE) を参照してください。

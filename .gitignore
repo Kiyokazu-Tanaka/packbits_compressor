@@ -1,3 +1,10 @@
 __pycache__/
 *.pyc
 *.pbz
+
+# パッケージビルド成果物
+build/
+dist/
+*.egg-info/
+.venv/
+venv/

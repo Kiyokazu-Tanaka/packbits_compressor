@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "parabola-compressor"
+version = "1.0.0"
+description = "画像・動画を LLM 分析向けの軽量フォーマット (.pbz) へ変換する圧縮ツール"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Kiyokazu Tanaka" }]
+keywords = ["compression", "packbits", "image", "video", "llm", "feature-extraction"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: Multimedia :: Graphics",
+    "Topic :: Scientific/Engineering :: Image Processing",
+]
+dependencies = [
+    "numpy>=1.24",
+    "Pillow>=10.0",
+]
+
+[project.optional-dependencies]
+# 動画 (mp4 / avi / mov 等) を扱う場合: pip install "parabola-compressor[video]"
+video = ["opencv-python-headless>=4.8"]
+
+[project.urls]
+Homepage = "https://github.com/Kiyokazu-Tanaka/packbits_compressor"
+Repository = "https://github.com/Kiyokazu-Tanaka/packbits_compressor"
+
+[project.scripts]
+parabola = "parabola.cli:main"
+
+[tool.setuptools]
+packages = ["parabola"]
+# トップレベルの compressor.py (文字列版の原典) はパッケージに含めない
+py-modules = []
