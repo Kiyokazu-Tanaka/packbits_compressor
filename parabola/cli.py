@@ -140,7 +140,8 @@ def build_parser() -> argparse.ArgumentParser:
         "compress", help="画像 / 動画 / フォルダを .pbz に圧縮")
     p_compress.add_argument("input", help="入力ファイルまたはディレクトリ")
     p_compress.add_argument("-o", "--output",
-                            help="出力 .pbz パス (フォルダ入力時は出力ディレクトリ)")
+                            help="出力 .pbz パス (フォルダ入力時は出力ディレクトリ, "
+                                 "既定 ./compressed)")
     p_compress.add_argument("-r", "--recursive", action="store_true",
                             help="フォルダ入力時にサブディレクトリも走査する")
     p_compress.add_argument("-j", "--jobs", type=int, default=1,

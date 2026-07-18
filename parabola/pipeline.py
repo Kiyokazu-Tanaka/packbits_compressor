@@ -165,7 +165,7 @@ def compress_directory(
 
     Args:
         input_dir: 入力ディレクトリ。
-        output_dir: 出力先 (省略時は `<input_dir>_pbz`)。入力の階層構造を保つ。
+        output_dir: 出力先 (省略時は `./compressed`)。入力の階層構造を保つ。
         recursive: サブディレクトリも走査する。
         jobs: 並列プロセス数 (1 で逐次実行)。
         **kwargs: compress_path へ渡す圧縮設定 (levels, max_size など)。
@@ -176,7 +176,7 @@ def compress_directory(
     files = find_media_files(input_dir, recursive=recursive)
     if not files:
         raise FileNotFoundError(f"対応メディアファイルが見つかりません: {input_dir}")
-    output_dir = output_dir or input_dir.rstrip("/\\") + "_pbz"
+    output_dir = output_dir or os.path.join(".", "compressed")
 
     tasks = []
     for source in files:

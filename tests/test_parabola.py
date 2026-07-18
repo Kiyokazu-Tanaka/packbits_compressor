@@ -248,8 +248,13 @@ class TestBatchCompress(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             src = os.path.join(tmp, "photos")
             self._make_media_tree(src)
-            compress_directory(src)
-            self.assertTrue(os.path.exists(os.path.join(tmp, "photos_pbz", "a.pbz")))
+            cwd = os.getcwd()
+            os.chdir(tmp)
+            try:
+                compress_directory(src)
+            finally:
+                os.chdir(cwd)
+            self.assertTrue(os.path.exists(os.path.join(tmp, "compressed", "a.pbz")))
 
     def test_compress_directory_reports_errors(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -71,8 +71,8 @@ python -m parabola compress photo.jpg --color --levels 64 --max-size 512
 python -m parabola compress movie.mp4 -o movie.pbz --frame-step 30 --max-frames 60
 
 # フォルダを一括圧縮 (サブディレクトリ込み・4 並列)
-# 出力先を省略すると <入力フォルダ>_pbz/ に、入力の階層構造を保って出力される
-python -m parabola compress photos/ -o compressed/ --recursive --jobs 4
+# 出力先を省略すると ./compressed/ に、入力の階層構造を保って出力される
+python -m parabola compress photos/ --recursive --jobs 4
 
 # 特徴量 JSON だけを出力 (LLM へそのまま貼り付け可能)
 python -m parabola features photo.jpg
