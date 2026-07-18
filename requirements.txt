@@ -1,0 +1,4 @@
+numpy>=1.24
+Pillow>=10.0
+# 動画 (mp4 / avi / mov 等) を扱う場合のみ:
+# opencv-python-headless>=4.8
