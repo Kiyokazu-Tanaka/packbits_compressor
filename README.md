@@ -146,10 +146,52 @@ JSON テキストのコンテナです。LLM への添付・貼り付けがそ�
 }
 ```
 
+## 分析サンプル (examples/)
+
+`.pbz` の特徴量メタデータを使った LLM 分析ワークフローのサンプルです。
+
+```bash
+# ① ローカル分析(APIキー不要): シーン変化検出・代表フレーム抽出
+python examples/analyze_features.py movie.pbz
+
+# ② Claude API 分析: 特徴量 JSON を Claude に渡し注目フレームを提案させる
+pip install "parabola-compressor[llm] @ git+https://github.com/Kiyokazu-Tanaka/packbits_compressor.git"
+export ANTHROPIC_API_KEY=...          # または `ant auth login` 済みプロファイル
+python examples/analyze_with_claude.py movie.pbz
+```
+
+いずれも**圧縮ペイロードを展開せず**、同梱の特徴量だけで動作します。
+「まず特徴量で全フレームを絞り込み → 選抜フレームだけ画像で精査」という
+二段構えの一次段階に使えます。
+
 ## テスト
 
 ```bash
 python -m unittest discover -s tests -v
+```
+
+## PyPI への公開
+
+このリポジトリには GitHub Release で PyPI へ自動公開するワークフロー
+([.github/workflows/publish.yml](.github/workflows/publish.yml))を同梱しています。
+API トークン不要の [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/) 方式です。
+
+1. [PyPI の Trusted Publisher 設定](https://pypi.org/manage/account/publishing/) で以下を登録
+   - PyPI Project: `parabola-compressor` / Owner: `Kiyokazu-Tanaka` / Repo: `packbits_compressor`
+   - Workflow: `publish.yml` / Environment: `pypi`
+2. GitHub でタグ付き Release(例 `v1.0.0`)を作成 → ワークフローが自動でビルド・公開
+
+公開後は誰でも次のコマンドで利用できます:
+
+```bash
+pip install parabola-compressor
+```
+
+手動で公開する場合:
+
+```bash
+python -m build            # dist/ に sdist と wheel を生成
+python -m twine upload dist/*
 ```
 
 ## 使い方スライド

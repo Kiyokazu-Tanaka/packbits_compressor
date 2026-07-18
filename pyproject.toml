@@ -26,6 +26,8 @@ dependencies = [
 [project.optional-dependencies]
 # 動画 (mp4 / avi / mov 等) を扱う場合: pip install "parabola-compressor[video]"
 video = ["opencv-python-headless>=4.8"]
+# Claude API 分析サンプル (examples/analyze_with_claude.py) を使う場合
+llm = ["anthropic>=0.40"]
 
 [project.urls]
 Homepage = "https://github.com/Kiyokazu-Tanaka/packbits_compressor"
