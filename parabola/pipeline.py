@@ -16,8 +16,16 @@ import os
 
 import numpy as np
 
+from concurrent.futures import ProcessPoolExecutor
+
 from parabola.features import extract_features
-from parabola.media import is_video, iter_video_frames, load_image, resize_frame
+from parabola.media import (
+    find_media_files,
+    is_video,
+    iter_video_frames,
+    load_image,
+    resize_frame,
+)
 from parabola.packbits import packbits_decode, packbits_encode
 from parabola.quantize import parabola_dequantize, parabola_quantize
 
@@ -125,6 +133,61 @@ def compress_path(path: str, **kwargs) -> dict:
     kwargs.pop("frame_step", None)
     kwargs.pop("max_frames", None)
     return compress_image(path, **kwargs)
+
+
+def _compress_one_to_file(task: tuple[str, str, dict]) -> dict:
+    """1 ファイルを圧縮して .pbz に保存する (ワーカープロセスからも呼ばれる)。"""
+    source, destination, kwargs = task
+    try:
+        container = compress_path(source, **kwargs)
+        os.makedirs(os.path.dirname(destination) or ".", exist_ok=True)
+        save_pbz(container, destination)
+        return {
+            "source": source,
+            "output": destination,
+            "ok": True,
+            "frame_count": container["stats"]["frame_count"],
+            "original_bytes": container["source"]["original_bytes"],
+            "pbz_bytes": os.path.getsize(destination),
+        }
+    except Exception as exc:  # ワーカー越しに原因を返すため捕捉する
+        return {"source": source, "output": destination, "ok": False, "error": str(exc)}
+
+
+def compress_directory(
+    input_dir: str,
+    output_dir: str | None = None,
+    recursive: bool = False,
+    jobs: int = 1,
+    **kwargs,
+) -> list[dict]:
+    """ディレクトリ内の全メディアファイルを一括で .pbz へ圧縮する。
+
+    Args:
+        input_dir: 入力ディレクトリ。
+        output_dir: 出力先 (省略時は `<input_dir>_pbz`)。入力の階層構造を保つ。
+        recursive: サブディレクトリも走査する。
+        jobs: 並列プロセス数 (1 で逐次実行)。
+        **kwargs: compress_path へ渡す圧縮設定 (levels, max_size など)。
+
+    Returns:
+        ファイルごとの結果辞書のリスト (ok / error, サイズ, フレーム数)。
+    """
+    files = find_media_files(input_dir, recursive=recursive)
+    if not files:
+        raise FileNotFoundError(f"対応メディアファイルが見つかりません: {input_dir}")
+    output_dir = output_dir or input_dir.rstrip("/\\") + "_pbz"
+
+    tasks = []
+    for source in files:
+        relative = os.path.relpath(source, input_dir)
+        destination = os.path.join(output_dir, os.path.splitext(relative)[0] + ".pbz")
+        tasks.append((source, destination, kwargs))
+
+    if jobs <= 1:
+        return [_compress_one_to_file(task) for task in tasks]
+    with ProcessPoolExecutor(max_workers=jobs) as executor:
+        return list(executor.map(_compress_one_to_file, tasks))
 
 
 def decompress(container: dict) -> list[np.ndarray]:

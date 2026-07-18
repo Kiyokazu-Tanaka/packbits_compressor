@@ -17,9 +17,35 @@ ANIMATED_EXTENSIONS = {".gif"}
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"}
 
 
+SUPPORTED_EXTENSIONS = IMAGE_EXTENSIONS | ANIMATED_EXTENSIONS | VIDEO_EXTENSIONS
+
+
 def is_video(path: str) -> bool:
     ext = os.path.splitext(path)[1].lower()
     return ext in VIDEO_EXTENSIONS or ext in ANIMATED_EXTENSIONS
+
+
+def is_supported_media(path: str) -> bool:
+    return os.path.splitext(path)[1].lower() in SUPPORTED_EXTENSIONS
+
+
+def find_media_files(root: str, recursive: bool = False) -> list[str]:
+    """ディレクトリ内の対応メディアファイルをソート済みパスのリストで返す。"""
+    if not os.path.isdir(root):
+        raise NotADirectoryError(f"ディレクトリではありません: {root}")
+    found = []
+    if recursive:
+        for dirpath, _dirnames, filenames in os.walk(root):
+            for name in filenames:
+                path = os.path.join(dirpath, name)
+                if is_supported_media(path):
+                    found.append(path)
+    else:
+        for name in os.listdir(root):
+            path = os.path.join(root, name)
+            if os.path.isfile(path) and is_supported_media(path):
+                found.append(path)
+    return sorted(found)
 
 
 def resize_frame(frame: np.ndarray, max_size: int) -> np.ndarray:

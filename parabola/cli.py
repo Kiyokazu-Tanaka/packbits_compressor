@@ -3,6 +3,7 @@
 使用例:
     python -m parabola compress photo.jpg -o photo.pbz
     python -m parabola compress movie.mp4 -o movie.pbz --frame-step 30
+    python -m parabola compress photos/ -o compressed/ --recursive --jobs 4
     python -m parabola features photo.jpg
     python -m parabola info photo.pbz
     python -m parabola decompress photo.pbz -o restored/
@@ -18,7 +19,13 @@ import sys
 from PIL import Image
 
 from parabola import __version__
-from parabola.pipeline import compress_path, decompress, load_pbz, save_pbz
+from parabola.pipeline import (
+    compress_directory,
+    compress_path,
+    decompress,
+    load_pbz,
+    save_pbz,
+)
 
 
 def _add_compress_options(parser: argparse.ArgumentParser) -> None:
@@ -44,7 +51,32 @@ def _compress_kwargs(args: argparse.Namespace) -> dict:
     }
 
 
+def _compress_directory(args: argparse.Namespace) -> int:
+    results = compress_directory(
+        args.input,
+        output_dir=args.output,
+        recursive=args.recursive,
+        jobs=args.jobs,
+        **_compress_kwargs(args),
+    )
+    succeeded = [r for r in results if r["ok"]]
+    failed = [r for r in results if not r["ok"]]
+    for result in succeeded:
+        print(f"OK  : {result['source']} -> {result['output']} "
+              f"({result['original_bytes']} -> {result['pbz_bytes']} bytes, "
+              f"{result['frame_count']} frames)")
+    for result in failed:
+        print(f"NG  : {result['source']} ({result['error']})", file=sys.stderr)
+    original_total = sum(r["original_bytes"] or 0 for r in succeeded)
+    pbz_total = sum(r["pbz_bytes"] for r in succeeded)
+    print(f"合計: {len(succeeded)} 件成功 / {len(failed)} 件失敗, "
+          f"{original_total:,} -> {pbz_total:,} bytes")
+    return 1 if failed else 0
+
+
 def cmd_compress(args: argparse.Namespace) -> int:
+    if os.path.isdir(args.input):
+        return _compress_directory(args)
     container = compress_path(args.input, **_compress_kwargs(args))
     output = args.output or os.path.splitext(args.input)[0] + ".pbz"
     save_pbz(container, output)
@@ -104,9 +136,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"parabola {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    p_compress = subparsers.add_parser("compress", help="画像 / 動画を .pbz に圧縮")
-    p_compress.add_argument("input")
-    p_compress.add_argument("-o", "--output", help="出力 .pbz パス")
+    p_compress = subparsers.add_parser(
+        "compress", help="画像 / 動画 / フォルダを .pbz に圧縮")
+    p_compress.add_argument("input", help="入力ファイルまたはディレクトリ")
+    p_compress.add_argument("-o", "--output",
+                            help="出力 .pbz パス (フォルダ入力時は出力ディレクトリ)")
+    p_compress.add_argument("-r", "--recursive", action="store_true",
+                            help="フォルダ入力時にサブディレクトリも走査する")
+    p_compress.add_argument("-j", "--jobs", type=int, default=1,
+                            help="フォルダ入力時の並列プロセス数 (既定 1)")
     _add_compress_options(p_compress)
     p_compress.set_defaults(func=cmd_compress)
 

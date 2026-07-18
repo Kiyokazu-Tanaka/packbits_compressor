@@ -70,6 +70,10 @@ python -m parabola compress photo.jpg --color --levels 64 --max-size 512
 # 動画を 30 フレームごとにサンプリングして圧縮 (GIF は追加ライブラリ不要)
 python -m parabola compress movie.mp4 -o movie.pbz --frame-step 30 --max-frames 60
 
+# フォルダを一括圧縮 (サブディレクトリ込み・4 並列)
+# 出力先を省略すると <入力フォルダ>_pbz/ に、入力の階層構造を保って出力される
+python -m parabola compress photos/ -o compressed/ --recursive --jobs 4
+
 # 特徴量 JSON だけを出力 (LLM へそのまま貼り付け可能)
 python -m parabola features photo.jpg
 
@@ -84,6 +88,11 @@ python -m parabola decompress photo.pbz -o restored/
 
 ```python
 from parabola import compress_path, decompress, save_pbz, load_pbz
+from parabola.pipeline import compress_directory
+
+# フォルダ一括圧縮 (結果はファイルごとの成否・サイズのリスト)
+results = compress_directory("photos/", output_dir="compressed/",
+                             recursive=True, jobs=4, levels=32)
 
 # 画像・動画を自動判別して圧縮
 container = compress_path("movie.gif", levels=32, max_size=256,

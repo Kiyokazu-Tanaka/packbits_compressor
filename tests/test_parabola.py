@@ -14,7 +14,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from parabola.features import extract_features, hamming_distance
 from parabola.packbits import packbits_decode, packbits_encode
+from parabola.media import find_media_files
 from parabola.pipeline import (
+    compress_directory,
     compress_image,
     compress_path,
     compress_video,
@@ -193,6 +195,88 @@ class TestPipeline(unittest.TestCase):
             self.assertEqual(restored.shape, original.shape)
             error = np.abs(restored.astype(int) - original.astype(int))
             self.assertLess(float(error.mean()), 10.0)
+
+
+class TestBatchCompress(unittest.TestCase):
+    def _make_image(self, path):
+        arr = np.zeros((40, 60, 3), dtype=np.uint8)
+        arr[..., 1] = np.linspace(0, 255, 60, dtype=np.uint8)[None, :]
+        Image.fromarray(arr).save(path)
+
+    def _make_media_tree(self, root):
+        os.makedirs(os.path.join(root, "sub"), exist_ok=True)
+        self._make_image(os.path.join(root, "a.png"))
+        self._make_image(os.path.join(root, "b.jpg"))
+        self._make_image(os.path.join(root, "sub", "c.png"))
+        with open(os.path.join(root, "notes.txt"), "w") as fp:
+            fp.write("not media")
+
+    def test_find_media_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._make_media_tree(tmp)
+            flat = find_media_files(tmp)
+            self.assertEqual([os.path.basename(p) for p in flat], ["a.png", "b.jpg"])
+            deep = find_media_files(tmp, recursive=True)
+            self.assertEqual(len(deep), 3)
+
+    def test_find_media_files_not_a_directory(self):
+        with self.assertRaises(NotADirectoryError):
+            find_media_files("/no/such/directory")
+
+    def test_compress_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "photos")
+            self._make_media_tree(src)
+            out = os.path.join(tmp, "out")
+            results = compress_directory(src, output_dir=out, levels=16)
+            self.assertEqual(len(results), 2)
+            self.assertTrue(all(r["ok"] for r in results))
+            for name in ("a.pbz", "b.pbz"):
+                loaded = load_pbz(os.path.join(out, name))
+                self.assertEqual(loaded["format"], "parabola-compressor")
+
+    def test_compress_directory_recursive_keeps_structure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "photos")
+            self._make_media_tree(src)
+            out = os.path.join(tmp, "out")
+            results = compress_directory(src, output_dir=out, recursive=True)
+            self.assertEqual(len(results), 3)
+            self.assertTrue(os.path.exists(os.path.join(out, "sub", "c.pbz")))
+
+    def test_compress_directory_default_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "photos")
+            self._make_media_tree(src)
+            compress_directory(src)
+            self.assertTrue(os.path.exists(os.path.join(tmp, "photos_pbz", "a.pbz")))
+
+    def test_compress_directory_reports_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "photos")
+            os.makedirs(src)
+            self._make_image(os.path.join(src, "good.png"))
+            with open(os.path.join(src, "broken.png"), "wb") as fp:
+                fp.write(b"this is not a png")
+            results = compress_directory(src, output_dir=os.path.join(tmp, "out"))
+            by_name = {os.path.basename(r["source"]): r for r in results}
+            self.assertFalse(by_name["broken.png"]["ok"])
+            self.assertIn("error", by_name["broken.png"])
+            self.assertTrue(by_name["good.png"]["ok"])
+
+    def test_compress_directory_empty_raises(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(FileNotFoundError):
+                compress_directory(tmp)
+
+    def test_compress_directory_parallel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "photos")
+            self._make_media_tree(src)
+            results = compress_directory(
+                src, output_dir=os.path.join(tmp, "out"), recursive=True, jobs=2)
+            self.assertEqual(len(results), 3)
+            self.assertTrue(all(r["ok"] for r in results))
 
 
 if __name__ == "__main__":
