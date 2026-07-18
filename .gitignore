@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+*.db
+portfolio_report.html
