@@ -11,7 +11,7 @@
 import argparse
 import sys
 
-from . import database
+from . import database, quotes
 from .portfolio import Portfolio, PortfolioError
 from .report import generate_report
 
@@ -74,10 +74,11 @@ def cmd_list(pf, args):
         print("登録銘柄はありません。add-asset で登録してください。")
         return
     _print_table(
-        ["コード", "銘柄名", "資産クラス", "通貨", "現在値", "価格更新日"],
+        ["コード", "銘柄名", "資産クラス", "通貨", "現在値", "価格更新日", "取得シンボル"],
         [
             [a["code"], a["name"], a["asset_class"], a["currency"],
-             _fmt(a["current_price"]), a["price_updated_at"] or "-"]
+             _fmt(a["current_price"]), a["price_updated_at"] or "-",
+             quotes.resolve_symbol(a["code"], a["yahoo_symbol"])]
             for a in assets
         ],
     )
@@ -101,6 +102,32 @@ def cmd_dividend(pf, args):
 def cmd_price(pf, args):
     pf.update_price(args.code, args.price, args.date)
     print(f"現在値を更新しました: {args.code} = {_fmt(args.price)}")
+
+
+def cmd_fetch(pf, args):
+    results = quotes.fetch_prices(pf, args.codes or None, timeout=args.timeout)
+    if not results:
+        print("登録銘柄はありません。add-asset で登録してください。")
+        return
+    failed = 0
+    for r in results:
+        if r["ok"]:
+            print(f"更新: {r['code']} ({r['symbol']}) = {_fmt(r['price'])} [{r['date']}]")
+        else:
+            failed += 1
+            print(f"失敗: {r['code']} ({r['symbol']}) - {r['error']}")
+    print()
+    print(f"{len(results) - failed}/{len(results)} 銘柄の価格を更新しました。")
+    if failed:
+        print("※ 失敗した銘柄は set-symbol でシンボルを設定するか、price で手動更新してください。")
+
+
+def cmd_set_symbol(pf, args):
+    pf.set_yahoo_symbol(args.code, args.symbol)
+    if args.symbol:
+        print(f"Yahoo Finance シンボルを設定しました: {args.code} → {args.symbol}")
+    else:
+        print(f"Yahoo Finance シンボルを解除しました: {args.code}")
 
 
 def cmd_history(pf, args):
@@ -235,6 +262,17 @@ def build_parser():
     p.add_argument("price", type=float)
     p.add_argument("--date", help="基準日 YYYY-MM-DD(既定: 今日)")
     p.set_defaults(func=cmd_price)
+
+    p = sub.add_parser("fetch", help="Yahoo Finance から株価を自動取得して現在値を更新する")
+    p.add_argument("codes", nargs="*", help="銘柄コード(省略時は全銘柄)")
+    p.add_argument("--timeout", type=float, default=10.0,
+                   help="1 銘柄あたりの通信タイムアウト秒(既定: 10)")
+    p.set_defaults(func=cmd_fetch)
+
+    p = sub.add_parser("set-symbol", help="Yahoo Finance のシンボルを設定する(例: 投信・海外市場)")
+    p.add_argument("code", help="銘柄コード")
+    p.add_argument("symbol", help="Yahoo Finance のシンボル(空文字 '' で解除)")
+    p.set_defaults(func=cmd_set_symbol)
 
     p = sub.add_parser("history", help="取引・配当の履歴を表示する")
     p.add_argument("code", nargs="?", help="銘柄コード(省略時は全銘柄)")

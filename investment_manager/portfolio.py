@@ -108,6 +108,15 @@ class Portfolio:
         with self.conn:
             self.conn.execute("DELETE FROM assets WHERE id = ?", (asset["id"],))
 
+    def set_yahoo_symbol(self, code, symbol):
+        """Yahoo Finance のシンボルを設定する(空文字で解除)。"""
+        asset = self.get_asset(code)
+        with self.conn:
+            self.conn.execute(
+                "UPDATE assets SET yahoo_symbol = ? WHERE id = ?",
+                (symbol or None, asset["id"]),
+            )
+
     def update_price(self, code, price, date=None):
         if price < 0:
             raise PortfolioError("価格は 0 以上で指定してください")

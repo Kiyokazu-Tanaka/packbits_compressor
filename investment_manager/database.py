@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS assets (
     asset_class      TEXT NOT NULL DEFAULT 'stock',
     currency         TEXT NOT NULL DEFAULT 'JPY',
     current_price    REAL,
-    price_updated_at TEXT
+    price_updated_at TEXT,
+    yahoo_symbol     TEXT
 );
 
 CREATE TABLE IF NOT EXISTS transactions (
@@ -52,4 +53,13 @@ def connect(db_path=DEFAULT_DB_PATH):
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(_SCHEMA)
+    _migrate(conn)
     return conn
+
+
+def _migrate(conn):
+    """既存データベースへの後方互換マイグレーション。"""
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(assets)")}
+    if "yahoo_symbol" not in columns:
+        with conn:
+            conn.execute("ALTER TABLE assets ADD COLUMN yahoo_symbol TEXT")

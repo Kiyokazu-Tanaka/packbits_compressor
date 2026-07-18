@@ -11,7 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from investment_manager import database
+from investment_manager import database, quotes
 from investment_manager.portfolio import Portfolio, PortfolioError
 from investment_manager.report import generate_report
 
@@ -128,6 +128,114 @@ class PortfolioTestCase(unittest.TestCase):
         self.assertIn("資産配分", content)
 
 
+class QuotesTestCase(unittest.TestCase):
+    """quotes モジュールのテスト(HTTP はモックし、実通信しない)。"""
+
+    def setUp(self):
+        self.conn = database.connect(":memory:")
+        self.pf = Portfolio(self.conn)
+        self._orig_http_get = quotes._http_get
+
+    def tearDown(self):
+        quotes._http_get = self._orig_http_get
+        self.conn.close()
+
+    @staticmethod
+    def _yahoo_body(price, market_time=1774800000):
+        import json
+        return json.dumps({
+            "chart": {"result": [{"meta": {
+                "regularMarketPrice": price,
+                "regularMarketTime": market_time,
+            }}]}
+        }).encode()
+
+    def test_resolve_symbol(self):
+        self.assertEqual(quotes.resolve_symbol("7203"), "7203.T")       # 東証4桁
+        self.assertEqual(quotes.resolve_symbol("VTI"), "VTI")           # 米国ティッカー
+        self.assertEqual(quotes.resolve_symbol("7203", "7203.F"), "7203.F")  # 明示指定が優先
+
+    def test_fetch_quote_parses_response(self):
+        quotes._http_get = lambda url, timeout: self._yahoo_body(2900.5)
+        price, date = quotes.fetch_quote("7203.T")
+        self.assertEqual(price, 2900.5)
+        self.assertRegex(date, r"^\d{4}-\d{2}-\d{2}$")
+
+    def test_fetch_quote_bad_response(self):
+        quotes._http_get = lambda url, timeout: b"not json"
+        with self.assertRaises(quotes.QuoteError):
+            quotes.fetch_quote("7203.T")
+
+    def test_fetch_quote_network_error(self):
+        def boom(url, timeout):
+            raise OSError("connection refused")
+        quotes._http_get = boom
+        with self.assertRaises(quotes.QuoteError):
+            quotes.fetch_quote("7203.T")
+
+    def test_fetch_prices_updates_portfolio(self):
+        self.pf.add_asset("7203", "トヨタ自動車")
+        self.pf.add_asset("BAD", "取得失敗する銘柄")
+        prices = {"7203.T": self._yahoo_body(2900.0)}
+
+        def fake_get(url, timeout):
+            for symbol, body in prices.items():
+                if symbol in url:
+                    return body
+            raise OSError("unknown symbol")
+
+        quotes._http_get = fake_get
+        results = quotes.fetch_prices(self.pf)
+        by_code = {r["code"]: r for r in results}
+        self.assertTrue(by_code["7203"]["ok"])
+        self.assertFalse(by_code["BAD"]["ok"])
+        self.assertIn("BAD", by_code["BAD"]["error"] or "BAD")
+        self.assertEqual(self.pf.get_asset("7203")["current_price"], 2900.0)
+        self.assertIsNone(self.pf.get_asset("BAD")["current_price"])
+
+    def test_fetch_prices_uses_custom_symbol(self):
+        self.pf.add_asset("emaxis", "eMAXIS Slim 米国株式", asset_class="fund")
+        self.pf.set_yahoo_symbol("emaxis", "0331418A.T")
+        seen = []
+
+        def fake_get(url, timeout):
+            seen.append(url)
+            return self._yahoo_body(31000.0)
+
+        quotes._http_get = fake_get
+        results = quotes.fetch_prices(self.pf, ["emaxis"])
+        self.assertTrue(results[0]["ok"])
+        self.assertIn("0331418A.T", seen[0])
+        self.assertEqual(self.pf.get_asset("emaxis")["current_price"], 31000.0)
+
+
+class MigrationTestCase(unittest.TestCase):
+    def test_yahoo_symbol_added_to_old_db(self):
+        # yahoo_symbol 列のない旧スキーマの DB を connect() が自動移行する
+        import sqlite3
+        fd, path = tempfile.mkstemp(suffix=".db")
+        os.close(fd)
+        try:
+            old = sqlite3.connect(path)
+            old.execute(
+                "CREATE TABLE assets (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                " code TEXT NOT NULL UNIQUE, name TEXT NOT NULL,"
+                " asset_class TEXT NOT NULL DEFAULT 'stock',"
+                " currency TEXT NOT NULL DEFAULT 'JPY',"
+                " current_price REAL, price_updated_at TEXT)"
+            )
+            old.execute("INSERT INTO assets (code, name) VALUES ('7203', 'トヨタ自動車')")
+            old.commit()
+            old.close()
+
+            conn = database.connect(path)
+            row = conn.execute("SELECT * FROM assets WHERE code = '7203'").fetchone()
+            self.assertIsNone(row["yahoo_symbol"])
+            conn.close()
+        finally:
+            os.unlink(path)
+
+
 class CliTestCase(unittest.TestCase):
     def setUp(self):
         fd, self.db_path = tempfile.mkstemp(suffix=".db")
@@ -152,6 +260,29 @@ class CliTestCase(unittest.TestCase):
 
     def test_error_returns_nonzero(self):
         self.assertEqual(self._run("buy", "9999", "--qty", "1", "--price", "100"), 1)
+
+    def test_fetch_command(self):
+        self._run("add-asset", "7203", "トヨタ自動車")
+        orig = quotes._http_get
+        quotes._http_get = lambda url, timeout: QuotesTestCase._yahoo_body(2900.0)
+        try:
+            self.assertEqual(self._run("fetch"), 0)
+        finally:
+            quotes._http_get = orig
+        conn = database.connect(self.db_path)
+        self.assertEqual(
+            conn.execute("SELECT current_price FROM assets WHERE code = '7203'")
+            .fetchone()["current_price"], 2900.0)
+        conn.close()
+
+    def test_set_symbol_command(self):
+        self._run("add-asset", "emaxis", "eMAXIS Slim 米国株式")
+        self.assertEqual(self._run("set-symbol", "emaxis", "0331418A.T"), 0)
+        conn = database.connect(self.db_path)
+        self.assertEqual(
+            conn.execute("SELECT yahoo_symbol FROM assets WHERE code = 'emaxis'")
+            .fetchone()["yahoo_symbol"], "0331418A.T")
+        conn.close()
 
 
 if __name__ == "__main__":
