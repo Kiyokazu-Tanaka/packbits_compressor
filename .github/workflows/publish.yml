@@ -1,0 +1,49 @@
+name: Publish to PyPI
+
+# GitHub Release を作成すると PyPI へ自動公開します。
+# 認証は PyPI Trusted Publishing (OIDC) を使うため API トークンは不要です。
+# 事前準備 (一度だけ):
+#   1. https://pypi.org/manage/account/publishing/ で Trusted Publisher を登録
+#      - PyPI Project Name: parabola-compressor
+#      - Owner: Kiyokazu-Tanaka  /  Repository: packbits_compressor
+#      - Workflow name: publish.yml  /  Environment name: pypi
+#   2. GitHub でタグ付き Release を作成 (例: v1.0.0) すると本ワークフローが発火
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade build
+          python -m build
+      - name: Verify distributions
+        run: |
+          python -m pip install --upgrade twine
+          python -m twine check dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write        # Trusted Publishing (OIDC) に必要
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
